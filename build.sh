@@ -21,8 +21,10 @@ cp -r NLBW/template dist/template
 # jdk.localedata and jdk.charsets by non-English locales and encodings
 RUNTIME_MODULES=java.se,jdk.dynalink,jdk.unsupported,jdk.crypto.ec,jdk.localedata,jdk.charsets,jdk.zipfs
 JLINK=jlink
+JAVA=java
 if [ -n "$JAVA_HOME" ]; then
     JLINK="$JAVA_HOME/bin/jlink"
+    JAVA="$JAVA_HOME/bin/java"
 fi
 # --strip-debug on Linux also strips native libraries with objcopy (binutils), which a fresh machine
 # may not have (bootstrap.sh); without it only Java debug attributes are stripped
@@ -32,4 +34,5 @@ if [ "$(uname -s)" = Linux ] && ! command -v objcopy >/dev/null 2>&1; then
     STRIP=--strip-java-debug-attributes
 fi
 "$JLINK" --add-modules "$RUNTIME_MODULES" $STRIP --no-header-files --no-man-pages --compress=zip-6 --output dist/runtime
+"$JAVA" tools/CheckRuntimeVersion.java dist/runtime/bin/java
 mvn clean

@@ -1,0 +1,35 @@
+name: Установить Eclipse Temurin
+description: Загружает закреплённый JDK и кеширует зависимости Maven
+runs:
+  using: composite
+  steps:
+    # setup-java@v4 использует SemVer и не принимает 21.0.13.1+2.
+    # Новый каталог в RUNNER_TEMP исключает повторное использование JDK из кеша раннера.
+    - name: Установить JDK (Linux, macOS)
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        tools=$(mktemp -d "$RUNNER_TEMP/nlb-tools.XXXXXX")
+        java_home=$(NLB_BOOTSTRAP_TOOLS="$tools" sh ./bootstrap.sh --jdk-only)
+        "$java_home/bin/java" -version
+        echo "JAVA_HOME=$java_home" >> "$GITHUB_ENV"
+        echo "$java_home/bin" >> "$GITHUB_PATH"
+
+    - name: Установить JDK (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $tools = Join-Path $env:RUNNER_TEMP "nlb-tools-$([guid]::NewGuid())"
+        $javaHome = & ./tools/bootstrap.ps1 -Tools $tools -JdkOnly
+        $bin = Join-Path $javaHome 'bin'
+        & (Join-Path $bin 'java.exe') -version
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        "JAVA_HOME=$javaHome" >> $env:GITHUB_ENV
+        $bin >> $env:GITHUB_PATH
+
+    - name: Кешировать зависимости Maven
+      uses: actions/cache@v4
+      with:
+        path: ~/.m2/repository
+        key: nlb-maven-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml') }}
+        restore-keys: nlb-maven-${{ runner.os }}-${{ runner.arch }}-

@@ -1,5 +1,5 @@
 # Сборка на новой машине: bootstrap.sh (Linux) и bootstrap.bat (Windows) сами скачивают JDK 21
-# (Amazon Corretto) и Maven в .tools и собирают дистрибутив. Запускается, когда меняются эти
+# (Eclipse Temurin) и Maven в .tools и собирают дистрибутив. Запускается, когда меняются эти
 # скрипты или скрипты сборки, и вручную (Actions -> Bootstrap -> Run workflow). Java и Maven
 # раннера скрипты не используют — проверка, что собранное идёт на скачанном JDK
 name: Bootstrap
@@ -10,6 +10,8 @@ on:
       - bootstrap.sh
       - bootstrap.bat
       - tools/bootstrap.ps1
+      - tools/temurin-version.txt
+      - tools/CheckRuntimeVersion.java
       - build.sh
       - build.bat
       - .github/workflows/bootstrap.yml
@@ -36,10 +38,10 @@ jobs:
       - name: Downloaded JDK and Maven are used
         run: |
           ./bootstrap.sh java -version 2>&1 | tee java.txt
-          grep -q Corretto java.txt
+          grep -q Temurin java.txt
           ./bootstrap.sh mvn -v | tee mvn.txt
           grep -q "Apache Maven 3.9.9" mvn.txt
-          dist/runtime/bin/java -version 2>&1 | grep Corretto
+          dist/runtime/bin/java -version 2>&1 | grep Temurin
 
   windows:
     name: bootstrap.bat (Windows)
@@ -59,8 +61,8 @@ jobs:
         run: |
           call bootstrap.bat java -version 2> java.txt
           type java.txt
-          findstr /C:"Corretto" java.txt || exit /b 1
+          findstr /C:"Temurin" java.txt || exit /b 1
           call bootstrap.bat mvn -v > mvn.txt
           type mvn.txt
           findstr /C:"Apache Maven 3.9.9" mvn.txt || exit /b 1
-          dist\runtime\bin\java -version 2>&1 | findstr /C:"Corretto" || exit /b 1
+          dist\runtime\bin\java -version 2>&1 | findstr /C:"Temurin" || exit /b 1

@@ -24,7 +24,11 @@ xcopy NLBW\template dist\template /E /I /Y
 :: jdk.localedata and jdk.charsets by non-English locales and encodings
 set RUNTIME_MODULES=java.se,jdk.dynalink,jdk.unsupported,jdk.crypto.ec,jdk.localedata,jdk.charsets,jdk.zipfs
 set "JLINK=jlink"
+set "JAVA=java"
 if defined JAVA_HOME set "JLINK=%JAVA_HOME%\bin\jlink"
+if defined JAVA_HOME set "JAVA=%JAVA_HOME%\bin\java.exe"
 call "%JLINK%" --add-modules "%RUNTIME_MODULES%" --strip-debug --no-header-files --no-man-pages --compress=zip-6 --output dist\runtime
+if errorlevel 1 exit /b 1
+"%JAVA%" tools\CheckRuntimeVersion.java dist\runtime\bin\java.exe
 if errorlevel 1 exit /b 1
 call mvn clean

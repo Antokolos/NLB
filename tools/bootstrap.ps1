@@ -1,7 +1,6 @@
-﻿# Загрузка JDK 21 (Amazon Corretto) и Maven 3.9.9 в каталог -Tools для bootstrap.bat (Windows).
-# Уже скачанное не скачивается заново. Контрольные суммы: JDK — SHA-256 с сайта Corretto, Maven —
-# SHA-512, записанная здесь (та же, что в bootstrap.sh для tar.gz, — своя для zip).
-param([Parameter(Mandatory = $true)][string]$Tools)
+﻿# Загрузка Eclipse Temurin и Maven 3.9.9 в каталог -Tools (Windows).
+# Архивы проверяются по закреплённым контрольным суммам.
+param([Parameter(Mandatory = $true)][string]$Tools, [switch]$JdkOnly)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # без полосы прогресса Invoke-WebRequest быстрее в разы
 # Windows PowerShell 5.1 по умолчанию может не включать TLS 1.2
@@ -11,10 +10,13 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $MavenVersion = '3.9.9'
 $MavenSha512 = '8beac8d11ef208f1e2a8df0682b9448a9a363d2ad13ca74af43705549e72e74c9378823bf689287801cbbfc2f6ea9596201d19ccacfdfb682ee8a2ff4c4418ba'
 $MavenUrl = "https://archive.apache.org/dist/maven/maven-3/$MavenVersion/binaries/apache-maven-$MavenVersion-bin.zip"
-# Corretto для Windows — x64 (на Windows для ARM он работает через эмуляцию)
-$JdkFile = 'amazon-corretto-21-x64-windows-jdk.zip'
-$JdkUrl = "https://corretto.aws/downloads/latest/$JdkFile"
-$JdkSha256Url = "https://corretto.aws/downloads/latest_sha256/$JdkFile"
+# На Windows для ARM этот JDK x64 работает через эмуляцию.
+$JdkVersion = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'temurin-version.txt')).Trim()
+$JdkBuild = $JdkVersion.Replace('+', '_')
+$JdkTag = 'jdk-' + [Uri]::EscapeDataString($JdkVersion)
+$JdkFile = "OpenJDK21U-jdk_x64_windows_hotspot_$JdkBuild.zip"
+$JdkUrl = "https://github.com/adoptium/temurin21-binaries/releases/download/$JdkTag/$JdkFile"
+$JdkSha256 = 'bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2'
 
 function Get-File([string]$Url, [string]$Target) {
     for ($i = 1; ; $i++) {
@@ -49,16 +51,18 @@ function Expand-Single([string]$Zip, [string]$Target) {
 
 try {
     New-Item -ItemType Directory -Force -Path $Tools | Out-Null
-    $jdk = Join-Path $Tools 'jdk'
+    $jdk = Join-Path $Tools "temurin-$JdkBuild"
     if (-not (Test-Path (Join-Path $jdk 'bin\java.exe'))) {
-        Write-Host 'Скачиваю JDK 21 (Amazon Corretto, Windows x64)...'
-        $sha = (Invoke-WebRequest -Uri $JdkSha256Url -UseBasicParsing).Content
-        if ($sha -is [byte[]]) { $sha = [Text.Encoding]::ASCII.GetString($sha) }
-        $zip = Join-Path $Tools 'jdk.zip'
+        Write-Host "Скачиваю Eclipse Temurin $JdkVersion (Windows x64)..."
+        $zip = Join-Path $Tools $JdkFile
         Get-File $JdkUrl $zip
-        Test-Sum $zip $sha 'SHA256'
+        Test-Sum $zip $JdkSha256 'SHA256'
         Expand-Single $zip $jdk
         Remove-Item -Force $zip
+    }
+    if ($JdkOnly) {
+        Write-Output $jdk
+        return
     }
     $maven = Join-Path $Tools 'maven'
     if (-not (Test-Path (Join-Path $maven 'bin\mvn.cmd'))) {
