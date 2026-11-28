@@ -4,10 +4,8 @@
 #   ./bootstrap.sh                 — скачать JDK 21 и Maven (если их ещё нет) и собрать дистрибутив (build.sh)
 #   ./bootstrap.sh mvn test        — то же окружение для любой команды (здесь — тесты)
 #
-# JDK — Amazon Corretto 21 (бесплатная сборка OpenJDK, последняя версия 21 с обновлениями
-# безопасности), Maven — 3.9.9. Оба ставятся в .tools/ внутри репозитория: без прав
-# администратора, система не меняется; удалить — rm -rf .tools. Загрузки сверяются с контрольными
-# суммами: JDK — SHA-256 с сайта Corretto, Maven — SHA-512, записанной здесь.
+# Eclipse Temurin и Maven 3.9.9 ставятся в .tools/ без прав администратора.
+# Архивы проверяются по закреплённым контрольным суммам.
 # Нужны curl (или wget), tar и sha256sum/shasum — они есть в любом Linux и macOS.
 set -e
 
@@ -16,11 +14,15 @@ MAVEN_SHA512=a555254d6b53d267965a3404ecb14e53c3827c09c3b94b5678835887ab404556bfa
 MAVEN_URL=https://archive.apache.org/dist/maven/maven-3/$MAVEN_VERSION/binaries/apache-maven-$MAVEN_VERSION-bin.tar.gz
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
-TOOLS=$ROOT/.tools
+TOOLS=${NLB_BOOTSTRAP_TOOLS:-$ROOT/.tools}
+read -r JDK_VERSION < "$ROOT/tools/temurin-version.txt"
+JDK_BUILD=$(printf '%s' "$JDK_VERSION" | tr + _)
+JDK_TAG=jdk-$(printf '%s' "$JDK_VERSION" | sed 's/+/%2B/')
+JDK_HOME=$TOOLS/temurin-$JDK_BUILD
 
 case "$(uname -s)" in
     Linux) OS=linux ;;
-    Darwin) OS=macos ;;
+    Darwin) OS=mac ;;
     *) echo "bootstrap.sh: эта ОС не поддерживается ($(uname -s)); на Windows — bootstrap.bat" >&2; exit 1 ;;
 esac
 case "$(uname -m)" in
@@ -28,23 +30,20 @@ case "$(uname -m)" in
     aarch64|arm64) ARCH=aarch64 ;;
     *) echo "bootstrap.sh: этот процессор не поддерживается ($(uname -m))" >&2; exit 1 ;;
 esac
-JDK_FILE=amazon-corretto-21-$ARCH-$OS-jdk.tar.gz
-JDK_URL=https://corretto.aws/downloads/latest/$JDK_FILE
-JDK_SHA256_URL=https://corretto.aws/downloads/latest_sha256/$JDK_FILE
+case "$OS-$ARCH" in
+    linux-x64) JDK_SHA256=bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e ;;
+    linux-aarch64) JDK_SHA256=8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1 ;;
+    mac-x64) JDK_SHA256=1b5eff1741bb83d32e2e19aade71452bb42e40f047c01d3e178d438304c9a26d ;;
+    mac-aarch64) JDK_SHA256=48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14 ;;
+esac
+JDK_FILE=OpenJDK21U-jdk_${ARCH}_${OS}_hotspot_$JDK_BUILD.tar.gz
+JDK_URL=https://github.com/adoptium/temurin21-binaries/releases/download/$JDK_TAG/$JDK_FILE
 
 download() {  # адрес файл
     if command -v curl >/dev/null 2>&1; then
         curl -fL --retry 3 --progress-bar -o "$2" "$1"
     else
         wget -O "$2" "$1"
-    fi
-}
-
-fetch() {  # адрес (вывод — в stdout)
-    if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --retry 3 "$1"
-    else
-        wget -qO- "$1"
     fi
 }
 
@@ -76,13 +75,16 @@ unpack() {  # архив каталог
 }
 
 mkdir -p "$TOOLS"
-if [ ! -x "$TOOLS/jdk/bin/java" ]; then
-    echo "Скачиваю JDK 21 (Amazon Corretto, $OS $ARCH)..."
-    sha=$(fetch "$JDK_SHA256_URL" | tr -d ' \r\n')
-    download "$JDK_URL" "$TOOLS/jdk.tar.gz"
-    check "$TOOLS/jdk.tar.gz" "$sha" 256
-    unpack "$TOOLS/jdk.tar.gz" "$TOOLS/jdk"
-    rm -f "$TOOLS/jdk.tar.gz"
+if [ ! -x "$JDK_HOME/bin/java" ]; then
+    echo "Скачиваю Eclipse Temurin $JDK_BUILD ($OS $ARCH)..." >&2
+    download "$JDK_URL" "$TOOLS/$JDK_FILE"
+    check "$TOOLS/$JDK_FILE" "$JDK_SHA256" 256
+    unpack "$TOOLS/$JDK_FILE" "$JDK_HOME"
+    rm -f "$TOOLS/$JDK_FILE"
+fi
+if [ "${1:-}" = --jdk-only ]; then
+    printf '%s\n' "$JDK_HOME"
+    exit 0
 fi
 if [ ! -x "$TOOLS/maven/bin/mvn" ]; then
     echo "Скачиваю Maven $MAVEN_VERSION..."
@@ -92,7 +94,7 @@ if [ ! -x "$TOOLS/maven/bin/mvn" ]; then
     rm -f "$TOOLS/maven.tar.gz"
 fi
 
-JAVA_HOME=$TOOLS/jdk
+JAVA_HOME=$JDK_HOME
 PATH=$JAVA_HOME/bin:$TOOLS/maven/bin:$PATH
 export JAVA_HOME PATH
 cd "$ROOT"

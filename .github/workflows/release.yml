@@ -29,6 +29,11 @@ on:
       - '.github/workflows/release.yml'
       - 'build.sh'
       - 'build.bat'
+      - 'bootstrap.sh'
+      - 'tools/bootstrap.ps1'
+      - 'tools/temurin-version.txt'
+      - 'tools/CheckRuntimeVersion.java'
+      - '.github/actions/setup-temurin/**'
       - 'NLBB/script/**'
       - '.github/workflows/instead-em.yml'
 
@@ -70,11 +75,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
+      - uses: ./.github/actions/setup-temurin
 
       - name: Fetch test books
         run: |
@@ -108,11 +109,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
+      - uses: ./.github/actions/setup-temurin
 
       - name: Set release version
         shell: bash
@@ -135,8 +132,6 @@ jobs:
           py=$(command -v python3 || command -v python)
           "$py" -c "import sys, zipfile; v = zipfile.ZipFile(sys.argv[1]).read('com/nlbhub/nlb/nlbversion.properties').decode(); assert 'version=' + sys.argv[2] in v.split(), v" \
             "dist/lib/NLBL-$VERSION.jar" "$VERSION"
-          if [ "$RUNNER_OS" = Windows ]; then java=dist/runtime/bin/java.exe; else java=dist/runtime/bin/java; fi
-          "$java" -version
 
       - name: Pack
         shell: bash
